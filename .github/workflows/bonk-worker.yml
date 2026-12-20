@@ -1,0 +1,38 @@
+
+name: Bonk Worker
+
+on:
+  workflow_dispatch:
+
+# Never intentionally run two workers simultaneously.
+concurrency:
+  group: bonk-worker
+  cancel-in-progress: false
+
+jobs:
+  bonk:
+    name: Run Bonk.io
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm init -y
+          npm install playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run Bonk bot
+        env:
+          BONK_USER: ${{ secrets.USER }}
+          BONK_PASS: ${{ secrets.PASS }}
+          RUN_FOR_MINUTES: "350"
+        run: node bot.mjs
