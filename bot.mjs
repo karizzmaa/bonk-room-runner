@@ -231,45 +231,109 @@ console.log('Browser diagnostics saved.');
 
   console.log('Room created.');
 
+
   // OPEN MAP MENU
+  console.log('Opening map menu...');
+
   await game.locator('#newbonklobby_mapbutton').click();
 
-  await game.locator('#maploadtypedropdown').click();
+  // OPEN CATEGORY DROPDOWN
+  const dropdown = game.locator('#maploadtypedropdown');
 
-  // MY MAPS
-  await game.locator('#maploadtypedropdownoption7').click();
+  await dropdown.click();
 
-  // SELECT FIRST MAP
-  console.log('Loading your first map...');
+  // Verify that the MY MAPS option is actually visible.
+  const myMapsOption = game.locator(
+    '#maploadtypedropdownoption7'
+  );
 
-const maps = game.locator(
-  '#maploadwindowmapscontainer .maploadwindowmapdiv'
-);
+  await myMapsOption.waitFor({
+    state: 'visible',
+    timeout: 20_000
+  });
+
+  const optionText = (await myMapsOption.innerText())
+    .trim()
+    .toUpperCase();
+
+  console.log('Dropdown option found:', optionText);
+
+  if (optionText !== 'MY MAPS') {
+    throw new Error(
+      `Wrong dropdown option! Expected MY MAPS, got: ${optionText}`
+    );
+  }
+
+  // SELECT MY MAPS
+  await myMapsOption.click();
+
+  // Verify the selected category changed.
+  await game.waitForFunction(() => {
+    const title = document.querySelector(
+      '#maploadtypedropdowntitle'
+    );
+
+    return title?.textContent.trim().toUpperCase() === 'MY MAPS';
+  }, null, { timeout: 20_000 });
+
+  console.log('Verified category: MY MAPS');
+
+  await game.waitForTimeout(1500);
+
+  // READ THE MAP LIST
+  const maps = game.locator(
+    '#maploadwindowmapscontainer .maploadwindowmapdiv'
+  );
 
   await maps.first().waitFor({
     state: 'visible',
-    timeout: 90_000
+    timeout: 30_000
   });
 
-  const mapCount = await maps.count();
+  const mapEntries = await maps.evaluateAll(rows =>
+    rows.map((row, index) => ({
+      index,
+      name: row.querySelector(
+        '.maploadwindowtextname'
+      )?.textContent.trim(),
+      visibility: row.querySelector(
+        '.maploadwindowtextpublished'
+      )?.textContent.trim(),
+      mode: row.querySelector(
+        '.maploadwindowtextmode'
+      )?.textContent.trim()
+    }))
+  );
 
-  if (mapCount === 0) {
-    throw new Error('No maps found in My Maps.');
+  console.log(
+    'MY MAPS CONTENTS:',
+    JSON.stringify(mapEntries, null, 2)
+  );
+
+  // FIND THE EXPECTED MAP BY NAME.
+  const expectedMapName = 'HELLO HOME PAGE';
+
+  const selectedIndex = mapEntries.findIndex(
+    entry => entry.name === expectedMapName
+  );
+
+  if (selectedIndex === -1) {
+    throw new Error(
+      `Could not find ${expectedMapName} in MY MAPS. ` +
+      `Available maps: ${mapEntries.map(m => m.name).join(', ')}`
+    );
   }
 
-  const mapName = await maps.first()
-    .locator('.maploadwindowtextname')
-    .textContent();
+  console.log('Selecting:', expectedMapName);
 
-  console.log(`Selecting map: ${mapName?.trim() ?? 'First map'}`);
+  await maps.nth(selectedIndex).click();
 
-  await maps.first().click();
+  console.log('Expected map selected successfully.');
 
   // START GAME
   await game.locator('#newbonklobby_startbutton').click();
 
   console.log('Game started.');
-
   const replayButton = game.locator('#pretty_top_replay');
 
   await replayButton.waitFor({
