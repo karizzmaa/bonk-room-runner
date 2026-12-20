@@ -289,8 +289,9 @@ const maps = game.locator(
 
     if (Date.now() >= stopAt) break;
 
-    await replayButton.click({ timeout: 30_000 });
-
+await replayButton.evaluate(element => {
+  element.click();
+});
     clicks++;
 
     if (clicks % 10 === 0) {
