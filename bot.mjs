@@ -1,6 +1,7 @@
 
 import { chromium } from 'playwright';
 import { randomBytes } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 
 const username = process.env.BONK_USER;
 const password = process.env.BONK_PASS;
@@ -37,17 +38,85 @@ async function main() {
   const context = await browser.newContext({
     viewport: { width: 1365, height: 768 }
   });
+const page = await context.newPage();
 
-  const page = await context.newPage();
+page.setDefaultTimeout(45_000);
+page.setDefaultNavigationTimeout(120_000);
 
-  page.setDefaultTimeout(45_000);
-  page.setDefaultNavigationTimeout(120_000);
+// Browser diagnostics
+page.on('pageerror', error => {
+  console.error('[PAGE ERROR]', error.message);
+});
+
+page.on('console', message => {
+  if (message.type() === 'error') {
+    console.error('[CONSOLE ERROR]', message.text());
+  }
+});
+
+page.on('requestfailed', request => {
+  console.error(
+    '[REQUEST FAILED]',
+    request.url(),
+    request.failure()?.errorText
+  );
+});
+
+page.on('response', response => {
+  if (response.status() >= 400) {
+    console.error(
+      '[HTTP ERROR]',
+      response.status(),
+      response.url()
+    );
+  }
+});
 
   console.log('Opening Bonk.io...');
+console.log('Navigating to Bonk.io...');
 
-  await page.goto('https://bonk.io/', {
-    waitUntil: 'domcontentloaded'
-  });
+const response = await page.goto('https://bonk.io/', {
+  waitUntil: 'domcontentloaded',
+  timeout: 120_000
+});
+
+console.log('HTTP status:', response?.status());
+console.log('Final URL:', page.url());
+
+// Allow the page to render before inspecting it.
+await page.waitForTimeout(10_000);
+
+const diagnostics = await page.evaluate(() => ({
+  title: document.title,
+  url: location.href,
+  readyState: document.readyState,
+  bodyText: document.body?.innerText?.slice(0, 3000),
+  scripts: [...document.scripts]
+    .map(script => script.src)
+    .filter(Boolean),
+  loginButtonExists:
+    !!document.querySelector(
+      '#guestOrAccountContainer_accountButton'
+    )
+}));
+
+console.log(
+  'PAGE DIAGNOSTICS:',
+  JSON.stringify(diagnostics, null, 2)
+);
+
+// Save screenshot and HTML for inspection.
+await page.screenshot({
+  path: 'bonk-debug.png',
+  fullPage: true
+});
+
+await writeFile(
+  'bonk-debug.html',
+  await page.content()
+);
+
+console.log('Browser diagnostics saved.');
 
   // LOGIN
   console.log('Waiting for login screen...');
