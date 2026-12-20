@@ -79,6 +79,47 @@ const response = await page.goto('https://bonk.io/', {
   waitUntil: 'domcontentloaded',
   timeout: 120_000
 });
+  
+console.log('Waiting for Bonk.io game iframe...');
+
+// Find the actual game frame.
+const frameDeadline = Date.now() + 90_000;
+let gameFrame = null;
+
+while (Date.now() < frameDeadline) {
+  gameFrame = page.frames().find(frame =>
+    frame.url().includes('gameframe-release.html')
+  );
+
+  if (gameFrame) break;
+
+  await delay(500);
+}
+
+if (!gameFrame) {
+  console.error(
+    'Available frames:',
+    page.frames().map(frame => frame.url())
+  );
+
+  throw new Error('Bonk.io game iframe was not found.');
+}
+
+console.log('Game iframe found:', gameFrame.url());
+
+// All game interactions must use this frame.
+const game = gameFrame;
+
+// Wait for the actual game interface.
+await game.locator(
+  '#guestOrAccountContainer_accountButton'
+).waitFor({
+  state: 'visible',
+  timeout: 90_000
+});
+
+console.log('Bonk.io game interface loaded.');
+
 
 console.log('HTTP status:', response?.status());
 console.log('Final URL:', page.url());
@@ -121,18 +162,18 @@ console.log('Browser diagnostics saved.');
   // LOGIN
   console.log('Waiting for login screen...');
 
-  await page.locator('#guestOrAccountContainer_accountButton')
+  await game.locator('#guestOrAccountContainer_accountButton')
     .waitFor({ state: 'visible' });
 
-  await page.locator('#guestOrAccountContainer_accountButton').click();
+  await game.locator('#guestOrAccountContainer_accountButton').click();
 
-  await page.locator('#loginwindow_username').fill(username);
-  await page.locator('#loginwindow_password').fill(password);
+  await game.locator('#loginwindow_username').fill(username);
+  await game.locator('#loginwindow_password').fill(password);
 
-  await page.locator('#loginwindow_submitbutton').click();
+  await game.locator('#loginwindow_submitbutton').click();
 
   // Verify that login completed.
-  await page.locator('#classic_mid_customgame').waitFor({
+  await game.locator('#classic_mid_customgame').waitFor({
     state: 'visible',
     timeout: 90_000
   });
@@ -140,26 +181,26 @@ console.log('Browser diagnostics saved.');
   console.log('Logged in.');
 
   // OPEN CUSTOM GAMES
-  await page.locator('#classic_mid_customgame').click();
+  await game.locator('#classic_mid_customgame').click();
 
-  await page.locator('#roomlistcreatebutton').click();
+  await game.locator('#roomlistcreatebutton').click();
 
   // CREATE ROOM
   console.log('Creating room...');
 
-  await page.locator('#roomlistcreatewindowgamename')
+  await game.locator('#roomlistcreatewindowgamename')
     .fill('making map');
 
   // Random room password, generated for this session.
   const roomPassword = randomBytes(8).toString('hex');
 
-  await page.locator('#roomlistcreatewindowpassword')
+  await game.locator('#roomlistcreatewindowpassword')
     .fill(roomPassword);
 
-  await page.locator('#roomlistcreatewindowmaxplayers').fill('1');
+  await game.locator('#roomlistcreatewindowmaxplayers').fill('1');
 
   // Set the actual checkbox.
-  const unlisted = page.locator(
+  const unlisted = game.locator(
     '#roomlistcreatewindowunlistedcheckbox'
   );
 
@@ -178,12 +219,12 @@ console.log('Browser diagnostics saved.');
     throw new Error('Could not enable the unlisted option.');
   }
 
-  await page.locator('#roomlistcreatecreatebutton').click();
+  await game.locator('#roomlistcreatecreatebutton').click();
 
   // Wait for lobby creation.
   await page.waitForTimeout(10_000);
 
-  await page.locator('#newbonklobby_mapbutton').waitFor({
+  await game.locator('#newbonklobby_mapbutton').waitFor({
     state: 'visible',
     timeout: 90_000
   });
@@ -191,19 +232,19 @@ console.log('Browser diagnostics saved.');
   console.log('Room created.');
 
   // OPEN MAP MENU
-  await page.locator('#newbonklobby_mapbutton').click();
+  await game.locator('#newbonklobby_mapbutton').click();
 
-  await page.locator('#maploadtypedropdown').click();
+  await game.locator('#maploadtypedropdown').click();
 
   // MY MAPS
-  await page.locator('#maploadtypedropdownoption7').click();
+  await game.locator('#maploadtypedropdownoption7').click();
 
   // SELECT FIRST MAP
   console.log('Loading your first map...');
 
-  const maps = page.locator(
-    '#maploadwindowmapscontainer .maploadwindowmapdiv'
-  );
+const maps = game.locator(
+  '#maploadwindowmapscontainer .maploadwindowmapdiv'
+);
 
   await maps.first().waitFor({
     state: 'visible',
@@ -225,11 +266,11 @@ console.log('Browser diagnostics saved.');
   await maps.first().click();
 
   // START GAME
-  await page.locator('#newbonklobby_startbutton').click();
+  await game.locator('#newbonklobby_startbutton').click();
 
   console.log('Game started.');
 
-  const replayButton = page.locator('#pretty_top_replay');
+  const replayButton = game.locator('#pretty_top_replay');
 
   await replayButton.waitFor({
     state: 'visible',
