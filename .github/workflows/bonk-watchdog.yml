@@ -1,0 +1,78 @@
+
+name: Bonk Watchdog
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+# Prevent multiple watchdog checks from running together.
+concurrency:
+  group: bonk-watchdog
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check worker and restart if necessary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TARGET_BRANCH: main
+
+        shell: bash
+
+        run: |
+          set -euo pipefail
+
+          worker_api="https://api.github.com/repos/${REPOSITORY}/actions/workflows/bonk-worker.yml"
+
+          headers=(
+            -H "Accept: application/vnd.github+json"
+            -H "Authorization: Bearer ${GH_TOKEN}"
+            -H "X-GitHub-Api-Version: 2022-11-28"
+          )
+
+          active_status=""
+
+          # Check every status that means a worker may still start or run.
+          for status in queued in_progress waiting requested pending; do
+
+            response=$(curl --silent --show-error --fail \
+              "${headers[@]}" \
+              "${worker_api}/runs?status=${status}&per_page=1")
+
+            count=$(jq -r '.total_count // 0' <<< "$response")
+
+            if (( count > 0 )); then
+              active_status="$status"
+              break
+            fi
+
+          done
+
+          if [[ -n "$active_status" ]]; then
+
+            echo "Bonk worker is already active."
+            echo "Current status: $active_status"
+            echo "No restart needed."
+
+          else
+
+            echo "No active Bonk worker detected."
+            echo "Dispatching a new worker..."
+
+            curl --silent --show-error --fail-with-body \
+              "${headers[@]}" \
+              -X POST \
+              -H "Content-Type: application/json" \
+              -d "{\"ref\":\"${TARGET_BRANCH}\"}" \
+              "${worker_api}/dispatches"
+
+            echo "New worker successfully dispatched."
+
+          fi
